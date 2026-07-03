@@ -1,0 +1,16 @@
+# Rust build output
+/target
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Runtime-generated login credentials (per-install password hashes)
+jalert-credentials.json
+jalert-receiver.log
+
+# sample-data (large local captures, not part of the app)
+jalert_test_data/
+
+# documents
+docs/

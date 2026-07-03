@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受信機 管理 — 緊急情報一覧</title>
+<!-- 管理UI: デジタル庁デザインシステム (DADS) に準拠した配色・タイポグラフィ -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* DADS-aligned tokens. Light is default; dark overrides below. */
+  :root, :root[data-theme="light"]{
+    --bg:#ffffff; --surface:#f0f0f0; --surface-2:#f8f8f8;
+    --text:#1a1a1c; --text-sub:#5a5a63; --text-weak:#767680;
+    --border:#d8d8db; --border-strong:#a8a8b3;
+    --primary:#0017c1; --primary-hover:#00118f; --primary-bg:#f0f3ff;
+    --focus:#ffb60a; --success:#197a4b;
+    --advisory:#f2c200; --advisory-ink:#1a1a1c;
+    --warning:#ce0000; --emergency:#9a0e8e; --clear:#767680;
+  }
+  :root[data-theme="dark"]{
+    --bg:#16181d; --surface:#22252c; --surface-2:#1c1f25;
+    --text:#e7e8ea; --text-sub:#a4a8b3; --text-weak:#7c818d;
+    --border:#333741; --border-strong:#4a4f5a;
+    --primary:#8aa0ff; --primary-hover:#a6b6ff; --primary-bg:#22273a;
+    --focus:#ffd43b; --success:#5fd39a;
+    --advisory:#e7b900; --advisory-ink:#1a1a1c;
+    --warning:#ff5a4d; --emergency:#d46bd0; --clear:#7c818d;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#16181d; --surface:#22252c; --surface-2:#1c1f25;
+      --text:#e7e8ea; --text-sub:#a4a8b3; --text-weak:#7c818d;
+      --border:#333741; --border-strong:#4a4f5a;
+      --primary:#8aa0ff; --primary-hover:#a6b6ff; --primary-bg:#22273a;
+      --focus:#ffd43b; --success:#5fd39a;
+      --advisory:#e7b900; --advisory-ink:#1a1a1c;
+      --warning:#ff5a4d; --emergency:#d46bd0; --clear:#7c818d;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:"Noto Sans JP",system-ui,sans-serif;background:var(--bg);color:var(--text);
+    -webkit-font-smoothing:antialiased;font-size:16px;line-height:1.7}
+  a{color:var(--primary)}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:1px;border-radius:4px}
+
+  /* App bar */
+  .top{display:flex;align-items:center;gap:20px;padding:12px 24px;background:var(--bg);
+    border-bottom:2px solid var(--primary);position:sticky;top:0;z-index:5}
+  .top .title{font-weight:700;font-size:18px;letter-spacing:.02em;display:flex;align-items:baseline;gap:10px}
+  .top .title small{font-weight:400;color:var(--text-sub);font-size:13px}
+  .status{display:inline-flex;align-items:center;gap:7px;color:var(--text-sub);font-size:14px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--text-weak)}
+  .dot.on{background:var(--success)} .dot.off{background:var(--warning)}
+  .status b{color:var(--text)}
+  .top .spacer{flex:1}
+
+  .btn{font-family:inherit;font-size:14px;cursor:pointer;border-radius:8px;padding:8px 16px;
+    border:1px solid var(--border-strong);background:var(--bg);color:var(--text);font-weight:500;text-decoration:none;
+    display:inline-flex;align-items:center;gap:6px;line-height:1}
+  .btn:hover{background:var(--surface)}
+  .btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.primary:hover{background:var(--primary-hover)}
+  .pill{background:var(--warning);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;min-width:24px;text-align:center;display:inline-block}
+  .pill.zero{background:var(--surface);color:var(--text-sub)}
+
+  .wrap{display:grid;grid-template-columns:minmax(360px,480px) 1fr;height:calc(100vh - 55px)}
+  .list{overflow-y:auto;border-right:1px solid var(--border);background:var(--surface-2)}
+  .empty{color:var(--text-sub);text-align:center;padding:64px 20px}
+
+  /* list rows */
+  .row{display:grid;grid-template-columns:4px 1fr auto;gap:14px;padding:14px 18px 14px 0;
+    border-bottom:1px solid var(--border);cursor:pointer;background:var(--bg);position:relative}
+  .row:hover{background:var(--surface-2)}
+  .row.sel{background:var(--primary-bg);box-shadow:inset 4px 0 0 var(--primary)}
+  .row .bar{border-radius:0 4px 4px 0}
+  .row.sel .bar{visibility:hidden}
+  .row .main{min-width:0}
+  .row .line1{display:flex;align-items:center;gap:8px}
+  .sevtag{font-size:12px;font-weight:700;padding:2px 9px;border-radius:6px;color:#fff;white-space:nowrap}
+  .row .area{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+  .row.unread .area{font-weight:700}
+  .row.read{background:var(--surface-2)}
+  .row.read .area,.row.read .line2{color:var(--text-sub)}
+  .it{font-size:12px;color:var(--text-sub);border:1px solid var(--border);border-radius:5px;padding:1px 7px;background:var(--bg)}
+  .code{font-size:11px;color:var(--text-weak);font-family:ui-monospace,Consolas,monospace}
+  .row .line2{color:var(--text-sub);font-size:14px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .time{color:var(--text-sub);font-size:13px;text-align:right;white-space:nowrap;padding-top:2px}
+  .unreaddot{width:9px;height:9px;border-radius:50%;background:var(--primary);position:absolute;left:7px;top:20px}
+  .row.read .unreaddot{display:none}
+
+  /* detail */
+  .detail{overflow-y:auto;padding:32px 44px;background:var(--bg)}
+  .detail .ph{color:var(--text-sub);text-align:center;margin-top:18vh}
+  .dhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .dhead .sevtag{font-size:15px;padding:5px 16px}
+  .darea{font-size:30px;font-weight:700;margin:16px 0 6px;line-height:1.3}
+  .dsub{color:var(--text-sub);font-size:14px;display:flex;gap:8px 24px;flex-wrap:wrap;
+    border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:14px 0;margin:14px 0 22px}
+  .dsub b{color:var(--text);font-weight:500;margin-left:6px}
+  .sech{font-size:13px;font-weight:700;color:var(--text-sub);letter-spacing:.04em;margin:0 0 10px}
+  .kinds{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 26px}
+  .kind{font-weight:700;border:1px solid var(--border-strong);border-radius:8px;padding:8px 16px;font-size:18px;background:var(--surface-2)}
+  .headline{font-size:18px;line-height:1.8;margin:0 0 28px;padding:16px 18px;background:var(--surface-2);
+    border-left:4px solid var(--border-strong);border-radius:0 8px 8px 0}
+  .daction{display:flex;gap:12px;margin:0 0 24px;flex-wrap:wrap}
+  .xml{background:#1a1a1c;color:#e8e8ea;border-radius:8px;padding:16px;
+    font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:12.5px;line-height:1.6;
+    white-space:pre-wrap;word-break:break-all;max-height:48vh;overflow:auto;display:none}
+  .xml.show{display:block}
+
+  /* XMLツリービューア */
+  .xtree{background:#15171c;border:1px solid #2a2e38;border-radius:8px;padding:14px 16px;
+    font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-size:12.5px;line-height:1.7;
+    max-height:52vh;overflow:auto;display:none;margin-top:4px}
+  .xtree.show{display:block}
+  .xtree .xchildren{padding-left:16px;border-left:1px dotted #333843}
+  .xline{white-space:pre-wrap;word-break:break-word}
+  .xtoggle{display:inline-block;width:1.1em;color:#7f8a9c;cursor:pointer;user-select:none}
+  .xspacer{display:inline-block;width:1.1em}
+  .xtag{color:#7cc7ff}
+  .xattr{color:#c3a3ff}
+  .xval{color:#9fe0a0}
+  .xtext{color:#f0d79a}
+  .xpunct{color:#6b7280}
+  .xnode.collapsed>.xchildren,.xnode.collapsed>.xclose{display:none}
+  .xnode.collapsed>.xline .xellipsis{display:inline}
+  .xellipsis{display:none;color:#6b7280;padding:0 4px}
+
+  /* 地震マップ */
+  .mapwrap{display:none;margin-top:4px;background:#12141a;border:1px solid #2a2e38;border-radius:8px;padding:14px}
+  .mapwrap.show{display:block}
+  .mapinfo{color:#cfd3da;font-size:13px;margin:0 0 10px;display:flex;gap:8px 20px;flex-wrap:wrap}
+  .mapinfo b{color:#fff;font-weight:600}
+  .mapsvg{width:100%;max-width:420px;max-height:70vh;height:auto;display:block;margin:0 auto;background:#0c0e13;border-radius:6px}
+  .maplegend{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:10px}
+  .lgchip{font-size:11px;padding:2px 8px;border-radius:4px;font-weight:700}
+  .mapmsg{color:#aab;font-size:13px;padding:8px 2px}
+  .sindo{margin-top:12px;border-top:1px solid #2a2e38;padding-top:10px}
+  .sech2{font-size:12px;font-weight:700;color:#aeb4bf;letter-spacing:.04em;margin:0 0 8px}
+  .sindorow{display:flex;align-items:baseline;gap:10px;padding:4px 0}
+  .sindorow .wchip{flex:0 0 auto}
+  .sindonames{color:#dfe3ea;font-size:13.5px;line-height:1.7}
+
+  /* 地域別 警報・注意報 */
+  .warns{display:none;margin-top:4px;background:var(--surface);border:1px solid var(--border);
+    border-radius:8px;padding:14px 16px;max-height:56vh;overflow:auto}
+  .warns.show{display:block}
+  .whead{color:var(--text-sub);font-size:13px;margin:0 0 12px}
+  .wpref{font-weight:700;font-size:14px;color:var(--text);margin:14px 0 8px;padding-bottom:4px;
+    border-bottom:1px solid var(--border)}
+  .wpref:first-child{margin-top:0}
+  .warea{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:5px 0}
+  .waname{min-width:6.5em;font-weight:600;font-size:14px}
+  .wchip{font-size:13px;font-weight:700;padding:3px 10px;border-radius:5px;line-height:1.5}
+  .wmsg{color:var(--text-sub);font-size:13px;padding:8px 2px}
+
+  /* ---- スマホ対応 ---- */
+  @media (max-width: 720px){
+    body{font-size:15px}
+    .top{flex-wrap:wrap;gap:10px 14px;padding:10px 14px;position:static}
+    .top .title{font-size:16px}
+    .top .title small{display:none}
+    .top .spacer{flex-basis:100%;height:0}
+    .btn{padding:8px 12px}
+    /* 一覧→詳細を縦積みに */
+    .wrap{display:block;height:auto}
+    .list{border-right:none;border-bottom:1px solid var(--border);max-height:52vh}
+    .detail{padding:20px 16px}
+    .darea{font-size:24px}
+    .dsub{gap:6px 16px;padding:12px 0;margin:12px 0 18px}
+    .kind{font-size:16px;padding:7px 12px}
+    .headline{font-size:16px;padding:14px}
+    .xml{max-height:60vh}
+  }
+  /* タップ操作の指当たりを広げる */
+  @media (hover: none){
+    .row{padding-top:16px;padding-bottom:16px}
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <span class="title">受信機 管理<small>緊急情報一覧</small></span>
+    <span class="status"><span id="dot" class="dot"></span><span id="conn">—</span></span>
+    <span class="status">受信 <b id="total">0</b> 件</span>
+    <span class="spacer"></span>
+    <span class="status">未読 <span id="unread" class="pill zero">0</span></span>
+    <button id="themeBtn" class="btn" title="表示テーマ切替" aria-label="表示テーマ切替">🌓 テーマ</button>
+    <button id="markAll" class="btn">すべて既読にする</button>
+    <a class="btn primary" href="/">表示画面へ</a>
+  </header>
+
+  <div class="wrap">
+    <div id="list" class="list" role="list"><div class="empty">受信待機中…</div></div>
+    <div id="detail" class="detail"><div class="ph">左の一覧から項目を選択してください</div></div>
+  </div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+// ---- theme (light/dark, follows system unless overridden) ----
+const THEME_KEY="jalert.theme";
+function applyTheme(t){
+  if(t==="light"||t==="dark") document.documentElement.setAttribute("data-theme",t);
+  else document.documentElement.removeAttribute("data-theme");
+}
+function curTheme(){
+  return localStorage.getItem(THEME_KEY)
+      || (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
+}
+applyTheme(localStorage.getItem(THEME_KEY)||"system");
+
+const SEVCOLOR = {0:"var(--clear)",1:"var(--advisory)",2:"var(--warning)",3:"var(--emergency)"};
+const SEVINK   = {1:"var(--advisory-ink)"};
+let items=[], selId=null, detailSig=null;
+let xmlOpen=false, treeOpen=false, mapOpen=false, warnOpen=false;
+const rawCache={};  // id -> 生XML文字列（"" は原文なし）。全ビューアで共有
+const xmlCache={};  // id -> 整形済みXML
+const QUAKE=["緊急地震速報","地震情報","震度速報"];
+
+function pad(n){return String(n).padStart(2,"0");}
+function fmt(ms){if(!ms)return"—";const d=new Date(ms);
+  return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
+function fmtRep(iso){if(!iso)return"—";const d=new Date(iso);if(isNaN(d))return iso;
+  return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+// For weather the severity label (警報/注意報) is meaningful; otherwise show the
+// 情報種別 (category) name.
+function tagText(it){ return it.category==="気象情報" ? it.severityLabel : (it.category||it.severityLabel); }
+function sevtag(it){
+  return `<span class="sevtag" style="background:${SEVCOLOR[it.severity]};color:${SEVINK[it.severity]||"#fff"}">${esc(tagText(it))}</span>`;
+}
+
+function render(s){
+  items=s.inbox||[];
+  const r=s.receiver||{};
+  $("#dot").className="dot "+(r.connected?"on":"off");
+  $("#conn").textContent=r.connected?"接続中":"切断";
+  $("#total").textContent=r.totalLines||0;
+  const u=$("#unread"); u.textContent=s.unread||0; u.classList.toggle("zero",!(s.unread>0));
+  renderList();
+  if(selId!=null){ const it=items.find(i=>i.id===selId); if(it) renderDetail(it); }
+}
+
+function renderList(){
+  const el=$("#list");
+  if(!items.length){ el.innerHTML='<div class="empty">受信した電文はまだありません</div>'; return; }
+  el.innerHTML="";
+  for(const it of items){
+    const row=document.createElement("div");
+    row.className="row "+(it.read?"read":"unread")+(it.id===selId?" sel":"");
+    row.setAttribute("role","listitem"); row.tabIndex=0;
+    const kinds=(it.kinds||[]).join("・")||it.headline||"";
+    row.innerHTML=
+      `<div class="bar" style="background:${SEVCOLOR[it.severity]}"></div>`+
+      `<div class="main"><div class="line1">${sevtag(it)}`+
+        `<span class="area">${esc(it.areaName||it.headTitle||"")}</span>`+
+        `<span class="code">[${esc(it.alertType||"")}/${esc(it.channel||"")}]</span>`+
+        `<span class="it">${esc(it.infoType||"")}</span></div>`+
+        `<div class="line2">${esc(kinds)}</div></div>`+
+      `<div class="time">${fmt(it.rxTimeMs)}</div>`+
+      `<div class="unreaddot" title="未読"></div>`;
+    row.onclick=()=>open(it.id);
+    row.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open(it.id);}};
+    el.appendChild(row);
+  }
+}
+
+function renderDetail(it){
+  // ポーリング(1.5秒)で内容が変わらなければ再構築しない。開いているツリー/地図の
+  // 折りたたみ状態などを壊さず、点滅も防ぐ。受信時刻は再送で微変動するため除外。
+  const sig=[it.id,it.read,it.severity,(it.kinds||[]).join(","),it.infoType,it.allowed,it.headline].join("|");
+  if(sig===detailSig) return;
+  detailSig=sig;
+  const sub=[`情報種別<b>${esc(it.category||"—")}</b>`,
+             `電文種別<b>${esc(it.alertType||"—")}</b>`,
+             `受信系統<b>${esc(it.channel||"—")}</b>`,
+             `発表種別<b>${esc(it.infoType||"—")}</b>`,
+             `発表時刻<b>${esc(fmtRep(it.reportTime))}</b>`,
+             `受信時刻<b>${esc(fmt(it.rxTimeMs))}</b>`,
+             `電文時刻<b>${esc(it.packetTime||"—")}</b>`];
+  // カテゴリ分類がズレても地図/地域別が出るよう、電文種別コードでも判定する
+  // （IOEQ=地震/震度速報, EPRQ=緊急地震速報, WRMA=気象警報・注意報）。
+  const isQuake=QUAKE.includes(it.category)||["IOEQ","EPRQ"].includes(it.alertType);
+  const isWeather=it.category==="気象情報"||it.alertType==="WRMA";
+  $("#detail").innerHTML=
+    `<div class="dhead">${sevtag(it)}<span class="it">${esc(it.title||"")}</span>${it.allowed===false?'<span class="it">表示対象外</span>':''}</div>`+
+    `<h1 class="darea">${esc(it.areaName||it.headTitle||"")}</h1>`+
+    `<div class="dsub">${sub.map(x=>`<span>${x}</span>`).join("")}</div>`+
+    ((it.kinds||[]).length?`<p class="sech">発表中の種別</p><div class="kinds">${it.kinds.map(k=>`<span class="kind">${esc(k)}</span>`).join("")}</div>`:"")+
+    (it.headline?`<p class="sech">本文</p><div class="headline">${esc(it.headline)}</div>`:"")+
+    `<div class="daction">`+
+      (isQuake?`<button class="btn" id="mapBtn">地図表示</button>`:"")+
+      (isWeather?`<button class="btn" id="warnBtn">地域別に表示</button>`:"")+
+      `<button class="btn" id="treeBtn">XMLビューア</button>`+
+      `<button class="btn" id="xmlBtn">XML原文を表示</button>`+
+      `<a class="btn" href="/api/xml?id=${it.id}" target="_blank" rel="noopener">別タブで開く</a>`+
+      `<button class="btn" id="toggleRead">${it.read?"未読に戻す":"既読にする"}</button>`+
+    `</div>`+
+    (isQuake?`<div class="mapwrap" id="mapBox"></div>`:"")+
+    (isWeather?`<div class="warns" id="warnBox"></div>`:"")+
+    `<div class="xtree" id="xtreeBox"></div>`+
+    `<pre class="xml" id="xmlBox"></pre>`;
+  $("#xmlBtn").onclick=()=>loadXml(it.id);
+  $("#treeBtn").onclick=()=>loadTree(it.id);
+  if(isQuake) $("#mapBtn").onclick=()=>loadMap(it.id);
+  if(isWeather) $("#warnBtn").onclick=()=>loadWarn(it.id);
+  $("#toggleRead").onclick=()=>setRead(it.id,!it.read);
+  // 開いていたパネルを（新しい項目でも）復元。キャッシュがあれば同期的に描かれる。
+  if(xmlOpen) fillXml(it.id, $("#xmlBox"));
+  if(treeOpen) fillTree(it.id, $("#xtreeBox"));
+  if(mapOpen && isQuake) fillMap(it.id, $("#mapBox")); else mapOpen=mapOpen&&isQuake;
+  if(warnOpen && isWeather) fillWarn(it.id, $("#warnBox")); else warnOpen=warnOpen&&isWeather;
+}
+
+// 生XMLを1度だけ取得して共有キャッシュする（原文なしは ""）。
+async function getRaw(id){
+  if(rawCache[id]!==undefined) return rawCache[id];
+  try{
+    const res=await fetch(`/api/xml?id=${id}`);
+    rawCache[id]=res.ok?(await res.text()).trim():"";
+  }catch(e){ return null; } // 失敗はキャッシュせず次回再取得
+  return rawCache[id];
+}
+
+// 実機電文は 1 行の長大 XML で届くので、タグ階層にインデントを付けて読める形に
+// する簡易整形。テキストノードや自己完結要素(<Name>東京都</Name>)は 1 行のまま。
+function prettyXml(raw){
+  let depth=0, out="";
+  for(const line of raw.replace(/></g,">\n<").split("\n")){
+    const t=line.trim();
+    if(!t) continue;
+    const isClose=t.startsWith("</");
+    const isDecl=t.startsWith("<?")||t.startsWith("<!");
+    const opens=t.startsWith("<")&&!isClose&&!isDecl&&!t.endsWith("/>")&&!t.includes("</");
+    if(isClose) depth=Math.max(0,depth-1);
+    out+="  ".repeat(depth)+t+"\n";
+    if(opens) depth++;
+  }
+  return out;
+}
+
+// ---- XML原文（整形テキスト） ----
+function loadXml(id){
+  if(xmlOpen){ xmlOpen=false; $("#xmlBox").classList.remove("show"); return; }
+  xmlOpen=true; fillXml(id, $("#xmlBox"));
+}
+async function fillXml(id, box){
+  box.classList.add("show");
+  if(xmlCache[id]!==undefined){ box.textContent=xmlCache[id]; return; }
+  box.textContent="読み込み中…";
+  const raw=await getRaw(id);
+  if(raw===null){ box.textContent="（XML原文の取得に失敗しました）"; return; }
+  xmlCache[id]=raw?prettyXml(raw):"（XML原文がありません）";
+  box.textContent=xmlCache[id];
+}
+
+// ---- XMLビューア（折りたたみツリー） ----
+function loadTree(id){
+  if(treeOpen){ treeOpen=false; $("#xtreeBox").classList.remove("show"); return; }
+  treeOpen=true; fillTree(id, $("#xtreeBox"));
+}
+async function fillTree(id, box){
+  box.classList.add("show");
+  box.textContent="読み込み中…";
+  const raw=await getRaw(id);
+  if(raw===null){ box.textContent="（XML原文の取得に失敗しました）"; return; }
+  if(!raw){ box.textContent="（XML原文がありません）"; return; }
+  const doc=new DOMParser().parseFromString(raw,"application/xml");
+  if(doc.querySelector("parsererror")){ box.textContent="（XMLの解析に失敗しました）"; return; }
+  box.textContent="";
+  box.appendChild(buildTree(doc.documentElement));
+}
+function tagHtml(node,close){
+  const attrs=close?"":[...node.attributes].map(a=>
+    ` <span class="xattr">${esc(a.name)}</span><span class="xpunct">="</span><span class="xval">${esc(a.value)}</span><span class="xpunct">"</span>`).join("");
+  return `<span class="xpunct">&lt;${close?"/":""}</span><span class="xtag">${esc(node.nodeName)}</span>${attrs}<span class="xpunct">&gt;</span>`;
+}
+function buildTree(node){
+  const el=document.createElement("div"); el.className="xnode";
+  const kids=[...node.children];
+  const head=document.createElement("div"); head.className="xline";
+  if(kids.length){
+    const tg=document.createElement("span"); tg.className="xtoggle"; tg.textContent="▾"; head.appendChild(tg);
+    const open=document.createElement("span");
+    open.innerHTML=tagHtml(node,false)+`<span class="xellipsis">…${tagHtml(node,true)}</span>`;
+    head.appendChild(open);
+    el.appendChild(head);
+    const cb=document.createElement("div"); cb.className="xchildren";
+    for(const k of kids) cb.appendChild(buildTree(k));
+    el.appendChild(cb);
+    const close=document.createElement("div"); close.className="xline xclose";
+    close.innerHTML=`<span class="xspacer"> </span>`+tagHtml(node,true);
+    el.appendChild(close);
+    tg.style.cursor="pointer";
+    tg.onclick=()=>{ const c=el.classList.toggle("collapsed"); tg.textContent=c?"▸":"▾"; };
+  }else{
+    const txt=(node.textContent||"").trim();
+    head.innerHTML=`<span class="xspacer"> </span>`+tagHtml(node,false)+
+      (txt?`<span class="xtext">${esc(txt)}</span>`+tagHtml(node,true):"");
+    el.appendChild(head);
+  }
+  return el;
+}
+
+// ---- 地震マップ（オフライン都道府県コロプレス＋震源） ----
+const INT_RANK={"1":1,"2":2,"3":3,"4":4,"5-":5,"5弱":5,"5+":6,"5強":6,"6-":7,"6弱":7,"6+":8,"6強":8,"7":9};
+const INT_COLOR={1:"#f2f2ff",2:"#63a9ff",3:"#0041ff",4:"#f6e27a",5:"#ffe600",6:"#ff9900",7:"#ff2800",8:"#a50021",9:"#b40068"};
+const intLabel=(s)=>String(s).replace("弱","-").replace("強","+");
+const intRank=(s)=>INT_RANK[s]||INT_RANK[intLabel(s)]||0;
+const intFill=(s)=>INT_COLOR[intRank(s)]||"#888";
+const intInk=(s)=>{const r=intRank(s);return (r===1||r===4||r===5)?"#111":"#fff";};
+
+let geoData=null, geoPromise=null;
+function getGeo(){
+  if(geoData) return Promise.resolve(geoData);
+  if(!geoPromise) geoPromise=fetch("/assets/jp-pref.geojson").then(r=>r.ok?r.json():null)
+    .then(d=>{geoData=d;return d;}).catch(()=>null);
+  return geoPromise;
+}
+// ネームスペース接頭辞(jmx_eb: 等)を無視した要素名。環境差(localNameが
+// 接頭辞付きの場合)にも耐えるよう ":" 以降を取る。
+function lname(c){return (c.localName||c.nodeName||c.tagName||"").split(":").pop();}
+function byLocal(root,name){const out=[];(function w(n){for(const c of n.children){if(lname(c)===name)out.push(c);w(c);}})(root);return out;}
+function firstLocal(root,name){let f=null;(function w(n){for(const c of n.children){if(f)return;if(lname(c)===name){f=c;return;}w(c);}})(root);return f;}
+function directChild(node,name){return [...node.children].find(c=>lname(c)===name)||null;}
+function eachRing(g,cb){if(!g)return;if(g.type==="Polygon")g.coordinates.forEach(cb);else if(g.type==="MultiPolygon")g.coordinates.forEach(p=>p.forEach(cb));}
+
+// 都道府県ごとの最大震度（Pref直下のMaxInt、無ければArea群の最大）。
+function prefIntensities(doc){
+  const map={};
+  for(const pref of byLocal(doc,"Pref")){
+    const nm=directChild(pref,"Name"); if(!nm) continue;
+    const name=nm.textContent.trim();
+    let mi=directChild(pref,"MaxInt");
+    let val=mi?mi.textContent.trim():"";
+    if(!val){ let best=0; for(const area of byLocal(pref,"Area")){const am=directChild(area,"MaxInt"); if(am){const r=intRank(am.textContent.trim()); if(r>best){best=r;val=am.textContent.trim();}}} }
+    if(val && intRank(val)>0 && (!map[name]||intRank(val)>intRank(map[name]))) map[name]=val;
+  }
+  return map;
+}
+function epicenter(doc){
+  const hyp=firstLocal(doc,"Hypocenter");
+  const cands=[]; if(hyp) cands.push(...byLocal(hyp,"Coordinate")); cands.push(...byLocal(doc,"Coordinate"));
+  for(const c of cands){
+    const m=(c.textContent||"").trim().match(/[+-]\d+(?:\.\d+)?/g);
+    if(m&&m.length>=2){const lat=parseFloat(m[0]),lng=parseFloat(m[1]);
+      if(lat>=20&&lat<=50&&lng>=120&&lng<=155) return {lat,lng,depth:m[2]?Math.round(Math.abs(parseFloat(m[2]))/1000):null};}
+  }
+  return null;
+}
+
+const MAPW=600, MAPH=680, MAPPAD=14;
+function loadMap(id){
+  if(mapOpen){ mapOpen=false; $("#mapBox").classList.remove("show"); return; }
+  mapOpen=true; fillMap(id, $("#mapBox"));
+}
+async function fillMap(id, box){
+  box.classList.add("show");
+  box.innerHTML='<div class="mapmsg">地図を作成中…</div>';
+  const raw=await getRaw(id);
+  if(raw===null){ box.innerHTML='<div class="mapmsg">XML原文の取得に失敗しました</div>'; return; }
+  if(!raw){ box.innerHTML='<div class="mapmsg">この電文にはXML原文がありません</div>'; return; }
+  const geo=await getGeo();
+  if(!geo){ box.innerHTML='<div class="mapmsg">地図データを読み込めませんでした</div>'; return; }
+  const doc=new DOMParser().parseFromString(raw,"application/xml");
+  if(doc.querySelector("parsererror")){ box.innerHTML='<div class="mapmsg">XMLの解析に失敗しました</div>'; return; }
+  box.innerHTML=buildMap(geo, prefIntensities(doc), epicenter(doc), firstLocal(doc,"Magnitude"), firstLocal(doc,"Hypocenter"))
+    + sindoList(doc);
+}
+// 各地の震度（市区町村別）。震度ごとにまとめた分布リスト。市区町村が無ければ
+// 細分区域(Area)で代替する。
+function cityIntensities(doc){
+  let nodes=byLocal(doc,"City");
+  if(!nodes.length) nodes=byLocal(doc,"Area");
+  const out=[];
+  for(const c of nodes){
+    const nm=directChild(c,"Name"); if(!nm) continue;
+    const iv=directChild(c,"MaxInt")||directChild(c,"Int");
+    const val=iv?iv.textContent.trim():"";
+    if(val && intRank(val)>0) out.push({name:nm.textContent.trim(), val});
+  }
+  return out;
+}
+function sindoList(doc){
+  const cities=cityIntensities(doc);
+  if(!cities.length) return "";
+  const byInt={};
+  for(const c of cities){ const r=intRank(c.val); if(!byInt[r]) byInt[r]={val:c.val,names:[]};
+    if(!byInt[r].names.includes(c.name)) byInt[r].names.push(c.name); }
+  const rows=Object.keys(byInt).map(Number).sort((a,b)=>b-a).map(r=>{
+    const g=byInt[r], ink=(r===1||r===4||r===5)?"#111":"#fff";
+    return `<div class="sindorow"><span class="wchip" style="background:${INT_COLOR[r]};color:${ink}">震度${esc(intLabel(g.val))}</span>`+
+      `<span class="sindonames">${g.names.map(esc).join("　")}</span></div>`;
+  }).join("");
+  return `<div class="sindo"><div class="sech2">各地の震度</div>${rows}</div>`;
+}
+function buildMap(geo, prefInt, epi, magEl, hypEl){
+  const hasInt=Object.keys(prefInt).length>0;
+  if(!hasInt && !epi) return '<div class="mapmsg">震度・震源の情報が含まれていません</div>';
+  // 表示範囲を被災都道府県＋震源に合わせる。
+  const bb={minx:Infinity,miny:Infinity,maxx:-Infinity,maxy:-Infinity};
+  const grow=(x,y)=>{bb.minx=Math.min(bb.minx,x);bb.maxx=Math.max(bb.maxx,x);bb.miny=Math.min(bb.miny,y);bb.maxy=Math.max(bb.maxy,y);};
+  for(const f of geo.features){ if(prefInt[f.properties.nam_ja]!==undefined) eachRing(f.geometry,ring=>{for(const[x,y]of ring)grow(x,y);}); }
+  if(epi) grow(epi.lng,epi.lat);
+  if(!isFinite(bb.minx)){ bb.minx=122;bb.maxx=149;bb.miny=24;bb.maxy=46; }
+  // 余白と最小スパンを確保。
+  let sx=bb.maxx-bb.minx, sy=bb.maxy-bb.miny;
+  const MIN=2.2; if(sx<MIN){const c=(bb.minx+bb.maxx)/2;bb.minx=c-MIN/2;bb.maxx=c+MIN/2;} if(sy<MIN){const c=(bb.miny+bb.maxy)/2;bb.miny=c-MIN/2;bb.maxy=c+MIN/2;}
+  sx=bb.maxx-bb.minx; sy=bb.maxy-bb.miny;
+  bb.minx-=sx*0.12; bb.maxx+=sx*0.12; bb.miny-=sy*0.12; bb.maxy+=sy*0.12;
+  const midLat=(bb.miny+bb.maxy)/2, cos=Math.cos(midLat*Math.PI/180);
+  const gw=(bb.maxx-bb.minx)*cos, gh=bb.maxy-bb.miny;
+  const s=Math.min((MAPW-2*MAPPAD)/gw,(MAPH-2*MAPPAD)/gh);
+  const ox=MAPPAD+((MAPW-2*MAPPAD)-gw*s)/2, oy=MAPPAD+((MAPH-2*MAPPAD)-gh*s)/2;
+  const proj=(lng,lat)=>[ox+(lng-bb.minx)*cos*s, MAPH-oy-(lat-bb.miny)*s];
+  const ringPath=(ring)=>ring.map((p,i)=>{const[px,py]=proj(p[0],p[1]);return (i?"L":"M")+px.toFixed(1)+" "+py.toFixed(1);}).join("")+"Z";
+  const featPath=(f)=>{let d="";eachRing(f.geometry,ring=>{d+=ringPath(ring);});return d;};
+
+  let paths="", labels="";
+  for(const f of geo.features){
+    const iv=prefInt[f.properties.nam_ja];
+    const on=iv!==undefined;
+    paths+=`<path d="${featPath(f)}" fill="${on?intFill(iv):"#20232b"}" stroke="${on?"#0008":"#3a3f4a"}" stroke-width="${on?0.9:0.5}"/>`;
+    if(on){ const c={minx:Infinity,miny:Infinity,maxx:-Infinity,maxy:-Infinity};
+      eachRing(f.geometry,ring=>{for(const[x,y]of ring){c.minx=Math.min(c.minx,x);c.maxx=Math.max(c.maxx,x);c.miny=Math.min(c.miny,y);c.maxy=Math.max(c.maxy,y);}});
+      const[lx,ly]=proj((c.minx+c.maxx)/2,(c.miny+c.maxy)/2);
+      labels+=`<text x="${lx.toFixed(1)}" y="${(ly+4).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="700" fill="${intInk(iv)}" stroke="#0006" stroke-width="0.4">${esc(intLabel(iv))}</text>`;
+    }
+  }
+  let epiSvg="";
+  if(epi){ const[ex,ey]=proj(epi.lng,epi.lat);
+    epiSvg=`<g stroke="#fff" stroke-width="3" stroke-linecap="round">`+
+      `<line x1="${(ex-10).toFixed(1)}" y1="${(ey-10).toFixed(1)}" x2="${(ex+10).toFixed(1)}" y2="${(ey+10).toFixed(1)}"/>`+
+      `<line x1="${(ex+10).toFixed(1)}" y1="${(ey-10).toFixed(1)}" x2="${(ex-10).toFixed(1)}" y2="${(ey+10).toFixed(1)}"/></g>`+
+      `<g stroke="#e0002a" stroke-width="1.5" stroke-linecap="round">`+
+      `<line x1="${(ex-10).toFixed(1)}" y1="${(ey-10).toFixed(1)}" x2="${(ex+10).toFixed(1)}" y2="${(ey+10).toFixed(1)}"/>`+
+      `<line x1="${(ex+10).toFixed(1)}" y1="${(ey-10).toFixed(1)}" x2="${(ex-10).toFixed(1)}" y2="${(ey+10).toFixed(1)}"/></g>`;
+  }
+  // 情報行
+  const info=[];
+  if(hypEl){ const hn=directChild(hypEl,"Area"); const nm=hn?directChild(hn,"Name"):null; if(nm) info.push(`震源<b>${esc(nm.textContent.trim())}</b>`); }
+  if(magEl && magEl.textContent.trim()) info.push(`規模<b>M${esc(magEl.textContent.trim())}</b>`);
+  if(epi && epi.depth!=null) info.push(`深さ<b>約${epi.depth}km</b>`);
+  if(hasInt){ let mx=""; for(const v of Object.values(prefInt)) if(intRank(v)>intRank(mx)) mx=v; info.push(`最大震度<b>${esc(intLabel(mx))}</b>`); }
+  // 凡例（この電文に出現した震度）
+  const present=[...new Set(Object.values(prefInt).map(intRank))].sort((a,b)=>a-b);
+  const legend=present.map(r=>{const s=Object.keys(INT_RANK).find(k=>INT_RANK[k]===r&&!k.includes("弱")&&!k.includes("強"))||r;
+    return `<span class="lgchip" style="background:${INT_COLOR[r]};color:${(r===1||r===4||r===5)?"#111":"#fff"}">震度 ${esc(intLabel(s))}</span>`;}).join("");
+
+  return (info.length?`<div class="mapinfo">${info.map(x=>`<span>${x}</span>`).join("")}</div>`:"")+
+    `<svg class="mapsvg" viewBox="0 0 ${MAPW} ${MAPH}" preserveAspectRatio="xMidYMid meet">`+
+    paths+labels+epiSvg+`</svg>`+
+    (legend?`<div class="maplegend">${legend}${epi?'<span class="lgchip" style="background:#333;color:#fff">✕ 震源</span>':""}</div>`
+      :(epi?`<div class="maplegend"><span class="lgchip" style="background:#333;color:#fff">✕ 震源</span></div>`:""));
+}
+
+// ---- 地域別 警報・注意報（気象電文をグラフィカルに） ----
+const PREF_BY_CODE={"01":"北海道","02":"青森県","03":"岩手県","04":"宮城県","05":"秋田県","06":"山形県","07":"福島県","08":"茨城県","09":"栃木県","10":"群馬県","11":"埼玉県","12":"千葉県","13":"東京都","14":"神奈川県","15":"新潟県","16":"富山県","17":"石川県","18":"福井県","19":"山梨県","20":"長野県","21":"岐阜県","22":"静岡県","23":"愛知県","24":"三重県","25":"滋賀県","26":"京都府","27":"大阪府","28":"兵庫県","29":"奈良県","30":"和歌山県","31":"鳥取県","32":"島根県","33":"岡山県","34":"広島県","35":"山口県","36":"徳島県","37":"香川県","38":"愛媛県","39":"高知県","40":"福岡県","41":"佐賀県","42":"長崎県","43":"熊本県","44":"大分県","45":"宮崎県","46":"鹿児島県","47":"沖縄県"};
+// 種別名 → レベル（色・接尾辞）。特別警報→警報→注意報の順で判定。
+function classifyWarn(name){
+  const L=(rank,bg,ink)=>({rank,bg,ink});
+  let suf="";
+  if(name.includes("特別警報")) return Object.assign({suf:"特別警報",stem:name.replace("特別警報","")},L(4,"#b40068","#fff"));
+  if(name.includes("警戒情報")) return Object.assign({suf:"警戒情報",stem:name.replace("警戒情報","")},L(3,"#ff9900","#111"));
+  if(name.endsWith("警報")){suf="警報";return Object.assign({suf,stem:name.slice(0,-2)},L(3,"#ff2800","#fff"));}
+  if(name.endsWith("注意報")){suf="注意報";return Object.assign({suf,stem:name.slice(0,-3)},L(1,"#ffe600","#111"));}
+  return Object.assign({suf:"",stem:name},L(2,"#8a94a6","#fff"));
+}
+// 生XMLから 地域→種別 を集約。市町村等 Warning を優先。
+function weatherWarnings(doc){
+  const warns=byLocal(doc,"Warning");
+  const wtype=(w)=>((w.getAttribute&&w.getAttribute("type"))||"");
+  const w=warns.find(x=>wtype(x).includes("市町村"))||warns.find(x=>wtype(x).includes("府県"))||warns[0];
+  if(!w) return [];
+  const list=[], byName={};
+  for(const item of byLocal(w,"Item")){
+    const kinds=[];
+    for(const k of byLocal(item,"Kind")){
+      const nm=directChild(k,"Name"); if(!nm) continue;
+      const st=directChild(k,"Status"); const status=st?st.textContent.trim():"";
+      if(status==="解除"||status==="なし") continue;
+      const v=nm.textContent.trim(); if(v) kinds.push(v);
+    }
+    if(!kinds.length) continue;
+    for(const ar of byLocal(item,"Area")){
+      const an=directChild(ar,"Name"); if(!an) continue;
+      const name=an.textContent.trim(); if(!name) continue;
+      const ac=directChild(ar,"Code"); const code=ac?ac.textContent.trim():"";
+      let e=byName[name]; if(!e){ e=byName[name]={name,code,kinds:[]}; list.push(e); }
+      for(const kn of kinds) if(!e.kinds.includes(kn)) e.kinds.push(kn);
+    }
+  }
+  return list;
+}
+// 1地域の種別群を接尾辞ごとにまとめてチップ列に（大雨・雷・洪水注意報 のように）。
+function warnChips(kinds){
+  const groups={};
+  for(const nm of kinds){ const c=classifyWarn(nm); const key=c.suf||("＿"+nm);
+    if(!groups[key]) groups[key]={rank:c.rank,bg:c.bg,ink:c.ink,suf:c.suf,stems:[]};
+    if(!groups[key].stems.includes(c.stem)) groups[key].stems.push(c.stem); }
+  return Object.values(groups).sort((a,b)=>b.rank-a.rank).map(g=>{
+    const label=g.suf?g.stems.join("・")+g.suf:g.stems.join("・");
+    return `<span class="wchip" style="background:${g.bg};color:${g.ink}">${esc(label)}</span>`;
+  }).join(" ");
+}
+function loadWarn(id){
+  if(warnOpen){ warnOpen=false; $("#warnBox").classList.remove("show"); return; }
+  warnOpen=true; fillWarn(id, $("#warnBox"));
+}
+async function fillWarn(id, box){
+  box.classList.add("show");
+  box.innerHTML='<div class="wmsg">読み込み中…</div>';
+  const raw=await getRaw(id);
+  if(raw===null){ box.innerHTML='<div class="wmsg">XML原文の取得に失敗しました</div>'; return; }
+  if(!raw){ box.innerHTML='<div class="wmsg">この電文にはXML原文がありません</div>'; return; }
+  const doc=new DOMParser().parseFromString(raw,"application/xml");
+  if(doc.querySelector("parsererror")){ box.innerHTML='<div class="wmsg">XMLの解析に失敗しました</div>'; return; }
+  const areas=weatherWarnings(doc);
+  if(!areas.length){ box.innerHTML='<div class="wmsg">地域別の警報・注意報が含まれていません</div>'; return; }
+  // 都道府県コード(市町村コード先頭2桁)でグループ化。
+  const groups={}, order=[];
+  for(const a of areas){ const pc=(a.code||"").slice(0,2); const pref=PREF_BY_CODE[pc]||"その他";
+    if(!groups[pref]){ groups[pref]=[]; order.push([pc,pref]); } groups[pref].push(a); }
+  order.sort((x,y)=>x[0]<y[0]?-1:x[0]>y[0]?1:0);
+  const multi=order.length>1;
+  let html=`<div class="whead">${areas.length} 地域に発表中（本文に含まれない市町村ごとの内訳）</div>`;
+  for(const [,pref] of order){
+    if(multi) html+=`<div class="wpref">${esc(pref)}</div>`;
+    for(const a of groups[pref]) html+=`<div class="warea"><span class="waname">${esc(a.name)}</span>${warnChips(a.kinds)}</div>`;
+  }
+  box.innerHTML=html;
+}
+
+function open(id){
+  selId=id; detailSig=null; // 選択変更時は必ず再描画
+  const it=items.find(i=>i.id===id);
+  if(it && !it.read) setRead(id,true); else { renderList(); if(it) renderDetail(it); }
+}
+function setRead(id,read){ fetch(`/api/read?id=${id}&read=${read}`,{method:"POST"}); }
+$("#markAll").onclick=()=>fetch("/api/read?all=true",{method:"POST"});
+$("#themeBtn").onclick=()=>{
+  const next = curTheme()==="dark" ? "light" : "dark";
+  localStorage.setItem(THEME_KEY,next); applyTheme(next);
+};
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));}
+
+// The native app serves a poll-based JSON API (no SSE), so refresh on a timer.
+async function poll(){
+  try{ render(await (await fetch("/api/state",{cache:"no-store"})).json()); }
+  catch(_){ $("#dot").className="dot off"; }
+}
+poll();
+setInterval(poll,1500);
+</script>
+</body>
+</html>
