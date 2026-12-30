@@ -45,7 +45,7 @@ impl AlertView {
 impl App {
     pub(crate) fn show_display(&mut self, ui: &mut egui::Ui) {
         // Snapshot what we need, then release the lock before drawing.
-        let (mode, primary, advisories, lamps) = {
+        let (mode, primary, advisories, lamps, alert_key) = {
             let st = self.state.lock().unwrap();
             let advisories: Vec<String> = st
                 .advisories()
@@ -79,26 +79,11 @@ impl App {
                     format!("{} {}：{}", a.category.label(), a.area_label(), body)
                 }).collect(),
             });
-            (st.mode().to_string(), primary, advisories, st.active_lamps())
+            // Identity of the current primary alert (for ACK). The chime for a
+            // new alert is fired from `App::poll_alert_chime`, not from drawing.
+            let alert_key = alerts.first().map(|p| jalert_receiver::chime::alert_key(p));
+            (st.mode().to_string(), primary, advisories, st.active_lamps(), alert_key)
         };
-
-        // Identity of the current primary alert (for sound rising-edge + ACK).
-        let alert_key = primary
-            .as_ref()
-            .map(|p| format!("{}|{}|{}|{}", p.category.label(), p.area, p.severity.label(), p.info_type));
-
-        // Rising-edge: a *new* full-screen alert fires the chime + announcement.
-        if mode == "alert" {
-            if let (Some(key), Some(p)) = (&alert_key, &primary) {
-                if self.last_alert_key.as_deref() != Some(key.as_str()) {
-                    self.play_alert_sound(p.category);
-                    self.last_alert_key = Some(key.clone());
-                }
-            }
-        } else {
-            self.last_alert_key = None;
-            self.acked = None; // nothing in force → reset acknowledgement
-        }
 
         match (mode.as_str(), primary) {
             ("alert", Some(p)) => {

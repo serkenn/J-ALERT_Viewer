@@ -132,7 +132,8 @@ pub struct App {
     pub sound_on: bool,
     #[cfg(feature = "audio")]
     sound: Option<sound::Sound>,
-    last_alert_key: Option<String>,
+    // Rising-edge detector: a new full-screen alert → chime + announcement.
+    chime: jalert_receiver::chime::ChimeTrigger,
     // ACK: the alert key the operator has acknowledged (display returns to standby
     // until a new/changed alert arrives).
     acked: Option<String>,
@@ -196,7 +197,7 @@ impl App {
             sound_on: true,
             #[cfg(feature = "audio")]
             sound: sound::Sound::new(),
-            last_alert_key: None,
+            chime: Default::default(),
             acked: None,
             man_category: Category::CivilProtection,
             man_pref: 0,
@@ -240,6 +241,21 @@ impl App {
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
     }
 
+    /// Rising edge: a *new* full-screen alert fires the chime + announcement.
+    /// As before this only tracks alerts while the 表示 view is selected.
+    fn poll_alert_chime(&mut self) {
+        if self.view != View::Display {
+            return;
+        }
+        let poll = self.chime.poll(&self.state.lock().unwrap());
+        if let Some(category) = poll.fire {
+            self.play_alert_sound(category);
+        }
+        if !poll.alert_active {
+            self.acked = None; // nothing in force → reset acknowledgement
+        }
+    }
+
     /// Play the chime + announcement for a category, honoring the sound toggle.
     /// A no-op unless built with the `audio` feature and an output device exists.
     pub(crate) fn play_alert_sound(&self, _category: Category) {
@@ -254,6 +270,13 @@ impl App {
 }
 
 impl eframe::App for App {
+    /// Runs before every `ui` call and, unlike `ui`, also while the window is
+    /// minimised or hidden (woken by the feed's `request_repaint`), so a new
+    /// alert chimes even when nothing is painted.
+    fn logic(&mut self, _ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_alert_chime();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // Keep the clock and alert flashing live.
         ui.request_repaint_after(Duration::from_millis(200));
