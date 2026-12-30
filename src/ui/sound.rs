@@ -15,33 +15,31 @@ const A_TSUNAMI: &[u8] = include_bytes!("../../assets/audio/announce_tsunami.wav
 const A_VOLCANO: &[u8] = include_bytes!("../../assets/audio/announce_volcano.wav");
 
 pub struct Sound {
-    // Keep the stream alive for the lifetime of the app; dropping it stops audio.
-    _stream: rodio::OutputStream,
-    handle: rodio::OutputStreamHandle,
+    // Keep the device sink alive for the lifetime of the app; dropping it stops audio.
+    sink: rodio::MixerDeviceSink,
 }
 
 impl Sound {
     pub fn new() -> Option<Self> {
-        let (stream, handle) = rodio::OutputStream::try_default().ok()?;
-        Some(Sound { _stream: stream, handle })
+        let mut sink = rodio::DeviceSinkBuilder::open_default_sink().ok()?;
+        // We log through our own log file; skip rodio's stderr notice at exit.
+        sink.log_on_drop(false);
+        Some(Sound { sink })
     }
 
     /// Play the chime, then the announcement for `category` (if any), in the
-    /// background. Each call mixes onto a fresh detached sink.
+    /// background. Each call mixes onto a fresh detached player.
     pub fn play_alert(&self, category: Category) {
-        let sink = match rodio::Sink::try_new(&self.handle) {
-            Ok(s) => s,
-            Err(_) => return,
-        };
+        let player = rodio::Player::connect_new(self.sink.mixer());
         if let Ok(d) = rodio::Decoder::new(Cursor::new(CHIME)) {
-            sink.append(d);
+            player.append(d);
         }
         if let Some(bytes) = announce(category) {
             if let Ok(d) = rodio::Decoder::new(Cursor::new(bytes)) {
-                sink.append(d);
+                player.append(d);
             }
         }
-        sink.detach(); // play to completion without holding the handle
+        player.detach(); // play to completion without holding the handle
     }
 }
 

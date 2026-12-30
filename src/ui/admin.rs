@@ -8,20 +8,20 @@ use egui::{Color32, FontId, RichText, Sense, Stroke};
 use jalert_receiver::model::{AlertType, Category, Severity};
 
 impl App {
-    pub(crate) fn show_admin(&mut self, ctx: &egui::Context) {
-        apply_theme(ctx, self.theme);
+    pub(crate) fn show_admin(&mut self, ui: &mut egui::Ui) {
+        apply_theme(ui.ctx(), self.theme);
         if self.credentials.is_none() {
             // First run: no passwords have been set yet.
-            self.show_setup(ctx);
+            self.show_setup(ui);
             return;
         }
         if !self.logged_in {
-            self.show_login(ctx);
+            self.show_login(ui);
             return;
         }
 
         let operator = self.current_role.is_operator();
-        egui::TopBottomPanel::top("admin_tabs").show(ctx, |ui| {
+        egui::Panel::top("admin_tabs").show(ui, |ui| {
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.admin_tab, AdminTab::Top, "トップ");
@@ -50,27 +50,29 @@ impl App {
         }
 
         match self.admin_tab {
-            AdminTab::Top => self.show_top(ctx),
-            AdminTab::VirtualPanel => self.show_virtual_panel(ctx),
-            AdminTab::DisplayConfig => self.show_display_config(ctx),
-            AdminTab::Manual => self.show_manual(ctx),
-            AdminTab::SystemStatus => self.show_system_status(ctx),
-            AdminTab::Alerts => self.show_alerts(ctx),
-            AdminTab::Rules => self.show_rules(ctx),
-            AdminTab::ConnectTest => self.show_connect_test(ctx),
-            AdminTab::Cwsd => self.show_cwsd(ctx),
+            AdminTab::Top => self.show_top(ui),
+            AdminTab::VirtualPanel => self.show_virtual_panel(ui),
+            AdminTab::DisplayConfig => self.show_display_config(ui),
+            AdminTab::Manual => self.show_manual(ui),
+            AdminTab::SystemStatus => self.show_system_status(ui),
+            AdminTab::Alerts => self.show_alerts(ui),
+            AdminTab::Rules => self.show_rules(ui),
+            AdminTab::ConnectTest => self.show_connect_test(ui),
+            AdminTab::Cwsd => self.show_cwsd(ui),
         }
     }
 
-    fn show_login(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn show_login(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(ui.available_height() * 0.18);
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new("受信機 管理画面").size(26.0).strong());
                 ui.add_space(4.0);
                 ui.weak("ユーザ種別を選び、パスワードを入力してください");
                 ui.add_space(18.0);
-                egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(18.0)).show(ui, |ui| {
+                // Frame margins below are 1px less than the visual padding: the 1px group
+                // stroke is counted as padding since egui 0.31.
+                egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(17)).show(ui, |ui| {
                     ui.set_width(320.0);
                     egui::Grid::new("login_grid").num_columns(2).spacing([10.0, 10.0]).show(ui, |ui| {
                         ui.label("ユーザ種別");
@@ -115,15 +117,15 @@ impl App {
 
     /// First-run screen: the operator chooses each user type's password. Shown
     /// until `jalert-credentials.json` exists (no fixed default passwords).
-    fn show_setup(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn show_setup(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(ui.available_height() * 0.10);
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new("初期パスワード設定").size(26.0).strong());
                 ui.add_space(4.0);
                 ui.weak("初回起動です。各ユーザ種別の管理画面パスワードを設定してください。");
                 ui.add_space(18.0);
-                egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(18.0)).show(ui, |ui| {
+                egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(17)).show(ui, |ui| {
                     ui.set_width(360.0);
                     egui::Grid::new("setup_grid").num_columns(2).spacing([10.0, 10.0]).show(ui, |ui| {
                         for (i, role) in Role::ALL.iter().enumerate() {
@@ -199,7 +201,7 @@ impl App {
     }
 
     // ---- トップ ----
-    fn show_top(&mut self, ctx: &egui::Context) {
+    fn show_top(&mut self, ui: &mut egui::Ui) {
         let (connected, source, mode, total, unread, alerts, advisories) = {
             let st = self.state.lock().unwrap();
             let alerts: Vec<String> = st
@@ -223,7 +225,7 @@ impl App {
             )
         };
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("トップ");
@@ -272,7 +274,7 @@ impl App {
     }
 
     // ---- 仮想パネル（フロントパネル）----
-    fn show_virtual_panel(&mut self, ctx: &egui::Context) {
+    fn show_virtual_panel(&mut self, ui: &mut egui::Ui) {
         let (connected, last_sat, last_terr, alert) = {
             let st = self.state.lock().unwrap();
             (st.receiver.connected, st.last_sat_ms, st.last_terr_ms, st.mode() == "alert")
@@ -283,7 +285,7 @@ impl App {
             .unwrap_or(0);
         let recent = |ms: i64| ms > 0 && now - ms < 120_000;
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("仮想パネル（フロントパネル）");
@@ -322,7 +324,7 @@ impl App {
     }
 
     // ---- 受信情報設定（取捨選択）----
-    fn show_display_config(&mut self, ctx: &egui::Context) {
+    fn show_display_config(&mut self, ui: &mut egui::Ui) {
         let prefs = super::areas::PREFS;
         let mut st = self.state.lock().unwrap();
         let mut dirty = false;
@@ -331,7 +333,7 @@ impl App {
             st.inbox().filter(|i| i.severity >= Severity::Advisory).count(),
         );
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("受信情報設定（表示の取捨選択）");
@@ -399,7 +401,7 @@ impl App {
     }
 
     // ---- 手動発報 ----
-    fn show_manual(&mut self, ctx: &egui::Context) {
+    fn show_manual(&mut self, ui: &mut egui::Ui) {
         // (表示名, 情報種別, 電文種別)
         const CATS: &[(&str, Category, AlertType)] = &[
             ("国民保護情報", Category::CivilProtection, AlertType::Jalt),
@@ -430,7 +432,7 @@ impl App {
         let mut fire: Option<(AlertType, Category, String, String)> = None;
         let mut clear = false;
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("手動発報");
@@ -537,7 +539,7 @@ impl App {
     }
 
     // ---- システム状態 ----
-    fn show_system_status(&mut self, ctx: &egui::Context) {
+    fn show_system_status(&mut self, ui: &mut egui::Ui) {
         let (connected, source, total, last_line, last_sat, last_terr, counts) = {
             let st = self.state.lock().unwrap();
             (
@@ -551,7 +553,7 @@ impl App {
             )
         };
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("システム状態");
@@ -611,7 +613,7 @@ impl App {
     }
 
     // ---- 緊急情報一覧 ----
-    fn show_alerts(&mut self, ctx: &egui::Context) {
+    fn show_alerts(&mut self, ui: &mut egui::Ui) {
         let q = self.status_query.trim().to_string();
         let cat = self.inbox_cat;
         let (rows, total): (Vec<Row>, usize) = {
@@ -654,11 +656,11 @@ impl App {
         let mut clicked: Option<u64> = None;
         let mut toggle: Option<(u64, bool)> = None;
 
-        egui::SidePanel::left("alerts_list")
+        egui::Panel::left("alerts_list")
             .resizable(true)
-            .default_width(440.0)
-            .width_range(340.0..=600.0)
-            .show(ctx, |ui| {
+            .default_size(440.0)
+            .size_range(340.0..=600.0)
+            .show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label("検索:");
@@ -702,7 +704,7 @@ impl App {
                 });
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             let detail = self.selected.and_then(|id| self.load_detail(id));
             match detail {
                 Some(d) => {
@@ -728,8 +730,8 @@ impl App {
     }
 
     // ---- 外部インタフェース動作ルール ----
-    fn show_rules(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn show_rules(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(8.0);
                 ui.heading("外部インタフェース動作ルール");
@@ -766,8 +768,8 @@ impl App {
     }
 
     // ---- 接続テスト ----
-    fn show_connect_test(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn show_connect_test(&mut self, ui: &mut egui::Ui) {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(8.0);
             ui.heading("接続テスト");
             ui.add_space(8.0);
@@ -803,9 +805,9 @@ impl App {
     }
 
     // ---- 同報系I/F状態 ----
-    fn show_cwsd(&mut self, ctx: &egui::Context) {
+    fn show_cwsd(&mut self, ui: &mut egui::Ui) {
         let c = self.state.lock().unwrap().cwsd.clone();
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.add_space(8.0);
             ui.heading("同報系（防災行政無線）I/F状態");
             ui.weak("実機の外部インタフェースに相当します。本移植版では接続ハードが無いため模擬表示です。");
@@ -918,7 +920,7 @@ fn lamp_col(ui: &mut egui::Ui, label: &str, lit: Lit) {
 
 fn card(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::group(ui.style())
-        .inner_margin(egui::Margin::same(14.0))
+        .inner_margin(egui::Margin::same(13)) // + stroke width (counted as padding since egui 0.31)
         .show(ui, |ui| {
             ui.set_width(ui.available_width().min(720.0));
             ui.label(RichText::new(title).size(14.0).strong());
@@ -935,10 +937,10 @@ fn kv(ui: &mut egui::Ui, k: &str, v: &str) {
 }
 
 fn cat_tag(ui: &mut egui::Ui, c: Category, sev: Severity, size: f32) {
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(cat_color(c))
-        .rounding(6.0)
-        .inner_margin(egui::Margin::symmetric(9.0, 2.0))
+        .corner_radius(6.0)
+        .inner_margin(egui::Margin::symmetric(9, 2))
         .show(ui, |ui| {
             let label = if c == Category::Weather { sev.label() } else { c.label() };
             ui.label(RichText::new(label).font(FontId::proportional(size)).strong().color(Color32::WHITE));
@@ -948,9 +950,9 @@ fn cat_tag(ui: &mut egui::Ui, c: Category, sev: Severity, size: f32) {
 fn list_row(ui: &mut egui::Ui, row: &Row, selected: bool) -> egui::Response {
     let accent = ui.visuals().selection.bg_fill;
     let fill = if selected { accent } else { Color32::TRANSPARENT };
-    let inner = egui::Frame::none()
+    let inner = egui::Frame::NONE
         .fill(fill)
-        .inner_margin(egui::Margin::symmetric(14.0, 10.0))
+        .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -1020,10 +1022,10 @@ fn detail_pane(ui: &mut egui::Ui, d: &Detail, show_xml: &mut bool) -> Option<(u6
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for k in &d.kinds {
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .stroke(Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color))
-                        .rounding(8.0)
-                        .inner_margin(egui::Margin::symmetric(15.0, 7.0))
+                        .corner_radius(8.0)
+                        .inner_margin(egui::Margin::symmetric(14, 6)) // + stroke width (counted as padding since egui 0.31)
                         .show(ui, |ui| ui.label(RichText::new(k).size(18.0).strong()));
                     ui.add_space(8.0);
                 }
@@ -1034,10 +1036,10 @@ fn detail_pane(ui: &mut egui::Ui, d: &Detail, show_xml: &mut bool) -> Option<(u6
         if !d.headline.is_empty() {
             ui.label(RichText::new("本文").size(13.0).weak());
             ui.add_space(6.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(ui.visuals().faint_bg_color)
-                .rounding(8.0)
-                .inner_margin(egui::Margin::same(14.0))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(14))
                 .show(ui, |ui| ui.label(RichText::new(&d.headline).size(18.0)));
             ui.add_space(18.0);
         }
@@ -1067,10 +1069,10 @@ fn detail_pane(ui: &mut egui::Ui, d: &Detail, show_xml: &mut bool) -> Option<(u6
                 }
             });
             ui.add_space(4.0);
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(Color32::from_rgb(0x1a, 0x1a, 0x1c))
-                .rounding(8.0)
-                .inner_margin(egui::Margin::same(12.0))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::same(12))
                 .show(ui, |ui| {
                     egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, false]).show(ui, |ui| {
                         ui.add(
@@ -1134,7 +1136,7 @@ fn apply_theme(ctx: &egui::Context, pref: ThemePref) {
     let dark = match pref {
         ThemePref::Dark => true,
         ThemePref::Light => false,
-        ThemePref::System => ctx.style().visuals.dark_mode,
+        ThemePref::System => ctx.global_style().visuals.dark_mode,
     };
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
     if dark {

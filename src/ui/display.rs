@@ -43,7 +43,7 @@ impl AlertView {
 }
 
 impl App {
-    pub(crate) fn show_display(&mut self, ctx: &egui::Context) {
+    pub(crate) fn show_display(&mut self, ui: &mut egui::Ui) {
         // Snapshot what we need, then release the lock before drawing.
         let (mode, primary, advisories, lamps) = {
             let st = self.state.lock().unwrap();
@@ -105,40 +105,40 @@ impl App {
                 let key = alert_key.unwrap_or_default();
                 if self.acked.as_deref() == Some(key.as_str()) {
                     // Acknowledged: return to standby, but keep an "ongoing" ribbon.
-                    self.draw_standby(ctx, &advisories, &lamps);
-                    if ack_ribbon(ctx, &p) {
+                    self.draw_standby(ui, &advisories, &lamps);
+                    if ack_ribbon(ui.ctx(), &p) {
                         self.acked = None; // 再表示
                     }
                 } else {
                     if self.standby_style == StandbyStyle::Real {
-                        self.draw_alert_real(ctx, &p);
+                        self.draw_alert_real(ui, &p);
                     } else {
-                        self.draw_alert(ctx, &p);
+                        self.draw_alert(ui, &p);
                     }
-                    let pressed = ctx.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
-                    if ack_button(ctx) || pressed {
+                    let pressed = ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
+                    if ack_button(ui.ctx()) || pressed {
                         self.acked = Some(key);
                     }
                 }
             }
-            _ => self.draw_standby(ctx, &advisories, &lamps),
+            _ => self.draw_standby(ui, &advisories, &lamps),
         }
     }
 
-    fn draw_standby(&self, ctx: &egui::Context, advisories: &[String], lamps: &[LampGroup]) {
+    fn draw_standby(&self, ui: &mut egui::Ui, advisories: &[String], lamps: &[LampGroup]) {
         match self.standby_style {
-            StandbyStyle::Simple => self.draw_standby_simple(ctx, advisories),
-            StandbyStyle::Pachimon => self.draw_standby_pachimon(ctx, advisories, lamps),
-            StandbyStyle::Real => self.draw_standby_real(ctx, advisories, lamps),
+            StandbyStyle::Simple => self.draw_standby_simple(ui, advisories),
+            StandbyStyle::Pachimon => self.draw_standby_pachimon(ui, advisories, lamps),
+            StandbyStyle::Real => self.draw_standby_real(ui, advisories, lamps),
         }
     }
 
     /// Calm clock screen (default).
-    fn draw_standby_simple(&self, ctx: &egui::Context, advisories: &[String]) {
+    fn draw_standby_simple(&self, ui: &mut egui::Ui, advisories: &[String]) {
         let bg = Color32::from_rgb(0x0a, 0x10, 0x20);
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(bg))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(bg))
+            .show(ui, |ui| {
                 let h = ui.available_height();
                 ui.vertical_centered(|ui| {
                     ui.add_space(h * 0.22);
@@ -161,12 +161,12 @@ impl App {
     }
 
     /// パチモン: the stylised J-ALERT homage — logo + categories + earth backdrop.
-    fn draw_standby_pachimon(&self, ctx: &egui::Context, advisories: &[String], lamps: &[LampGroup]) {
+    fn draw_standby_pachimon(&self, ui: &mut egui::Ui, advisories: &[String], lamps: &[LampGroup]) {
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Color32::BLACK))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(Color32::BLACK))
+            .show(ui, |ui| {
                 let rect = ui.max_rect();
-                paint_space_backdrop(ui, rect, ctx.input(|i| i.time));
+                paint_space_backdrop(ui, rect, ui.input(|i| i.time));
                 let h = rect.height();
                 let w = rect.width();
                 let p = ui.painter();
@@ -245,14 +245,14 @@ impl App {
     /// リアル: the genuine standby screen — the real bundled image, aspect-fit on
     /// black, with the four information lamps lit red when a group is active. If
     /// the image failed to decode we fall back to the パチモン homage.
-    fn draw_standby_real(&self, ctx: &egui::Context, advisories: &[String], lamps: &[LampGroup]) {
+    fn draw_standby_real(&self, ui: &mut egui::Ui, advisories: &[String], lamps: &[LampGroup]) {
         let tex = match self.screens.standby.as_ref() {
             Some(t) => t,
-            None => return self.draw_standby_pachimon(ctx, advisories, lamps),
+            None => return self.draw_standby_pachimon(ui, advisories, lamps),
         };
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Color32::BLACK))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(Color32::BLACK))
+            .show(ui, |ui| {
                 let full = ui.max_rect();
                 let img = fit_contain(full, tex.size_vec2());
                 ui.painter().image(tex.id(), img, UV_FULL, Color32::WHITE);
@@ -279,21 +279,21 @@ impl App {
     /// リアル: a full-screen alert using the genuine per-category artwork, with the
     /// dynamic text overlaid on a translucent panel. Weather (no artwork) falls
     /// back to the colour-coded screen.
-    fn draw_alert_real(&self, ctx: &egui::Context, p: &AlertView) {
+    fn draw_alert_real(&self, ui: &mut egui::Ui, p: &AlertView) {
         let screen = match self.screens.alert_screen(p.category, &p.screen_hint()) {
             Some(s) => s,
-            None => return self.draw_alert(ctx, p),
+            None => return self.draw_alert(ui, p),
         };
         let tex = screen.tex;
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(Color32::BLACK).inner_margin(egui::Margin::same(0.0)))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(Color32::BLACK).inner_margin(egui::Margin::same(0)))
+            .show(ui, |ui| {
                 let full = ui.max_rect();
                 let img = fit_contain(full, tex.size_vec2());
                 ui.painter().image(tex.id(), img, UV_FULL, Color32::WHITE);
 
                 // Flashing overlay to draw the eye.
-                let phase = (ctx.input(|i| i.time) * 1.1).fract();
+                let phase = (ui.input(|i| i.time) * 1.1).fract();
                 if phase > 0.55 && phase < 0.78 {
                     ui.painter().rect_filled(full, 0.0, Color32::from_white_alpha(26));
                 }
@@ -303,11 +303,11 @@ impl App {
                     egui::pos2(img.left() + img.width() * 0.05, img.top() + img.height() * 0.44),
                     egui::pos2(img.right() - img.width() * 0.05, img.bottom() - img.height() * 0.05),
                 );
-                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(panel), |ui| {
-                    egui::Frame::none()
+                ui.scope_builder(egui::UiBuilder::new().max_rect(panel), |ui| {
+                    egui::Frame::NONE
                         .fill(Color32::from_black_alpha(150))
-                        .rounding(10.0)
-                        .inner_margin(egui::Margin::symmetric(24.0, 18.0))
+                        .corner_radius(10.0)
+                        .inner_margin(egui::Margin::symmetric(24, 18))
                         .show(ui, |ui| {
                             ui.set_width(panel.width());
                             let ink = Color32::WHITE;
@@ -337,16 +337,16 @@ impl App {
             });
     }
 
-    fn draw_alert(&self, ctx: &egui::Context, p: &AlertView) {
+    fn draw_alert(&self, ui: &mut egui::Ui, p: &AlertView) {
         let bg = sev_color(p.severity);
         egui::CentralPanel::default()
-            .frame(egui::Frame::none().fill(bg).inner_margin(egui::Margin::same(0.0)))
-            .show(ctx, |ui| {
+            .frame(egui::Frame::NONE.fill(bg).inner_margin(egui::Margin::same(0)))
+            .show(ui, |ui| {
                 let full = ui.max_rect();
                 let h = full.height();
 
                 // Flashing overlay to draw the eye.
-                let t = ctx.input(|i| i.time);
+                let t = ui.input(|i| i.time);
                 let phase = (t * 1.1).fract();
                 if phase > 0.55 && phase < 0.78 {
                     ui.painter().rect_filled(full, 0.0, Color32::from_white_alpha(28));
@@ -379,11 +379,11 @@ impl App {
                         ui.add_space(full.width() * 0.04);
                         for k in &p.kinds {
                             let chip = RichText::new(k).font(FontId::proportional(h * 0.05)).strong().color(ink);
-                            egui::Frame::none()
+                            egui::Frame::NONE
                                 .fill(Color32::from_black_alpha(70))
                                 .stroke(egui::Stroke::new(2.0, Color32::from_white_alpha(140)))
-                                .rounding(10.0)
-                                .inner_margin(egui::Margin::symmetric(16.0, 8.0))
+                                .corner_radius(10.0)
+                                .inner_margin(egui::Margin::symmetric(14, 6)) // + stroke width (counted as padding since egui 0.31)
                                 .show(ui, |ui| { ui.label(chip); });
                             ui.add_space(10.0);
                         }
@@ -412,11 +412,11 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             ui.add_space(full.width() * 0.04);
                             for o in &p.others {
-                                egui::Frame::none()
+                                egui::Frame::NONE
                                     .fill(Color32::from_black_alpha(60))
                                     .stroke(egui::Stroke::new(1.0, Color32::from_white_alpha(110)))
-                                    .rounding(8.0)
-                                    .inner_margin(egui::Margin::symmetric(12.0, 6.0))
+                                    .corner_radius(8.0)
+                                    .inner_margin(egui::Margin::symmetric(11, 5)) // + stroke width (counted as padding since egui 0.31)
                                     .show(ui, |ui| { ui.label(RichText::new(o).size(h * 0.026).color(ink)); });
                                 ui.add_space(8.0);
                             }
@@ -447,7 +447,7 @@ fn advisory_banner(ui: &egui::Ui, rect: egui::Rect, advisories: &[String]) {
     let ink = Color32::from_rgb(0x1a, 0x1a, 0x1c);
     let text = format!("注意・情報　{}　　　", advisories.join("　／　"));
     let font = FontId::proportional((bar_h * 0.45).min(28.0));
-    let galley = ui.fonts(|f| f.layout_no_wrap(text, font, ink));
+    let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, font, ink));
     let tw = galley.size().x;
     let y = bar.center().y - galley.size().y / 2.0;
 
@@ -537,10 +537,10 @@ fn ack_ribbon(ctx: &egui::Context, p: &AlertView) -> bool {
         .anchor(egui::Align2::CENTER_TOP, [0.0, 16.0])
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(Color32::from_rgb(0x9a, 0x0e, 0x1a))
-                .rounding(8.0)
-                .inner_margin(egui::Margin::symmetric(18.0, 10.0))
+                .corner_radius(8.0)
+                .inner_margin(egui::Margin::symmetric(18, 10))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(

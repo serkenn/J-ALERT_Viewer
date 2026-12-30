@@ -254,35 +254,35 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         // Keep the clock and alert flashing live.
-        ctx.request_repaint_after(Duration::from_millis(200));
+        ui.request_repaint_after(Duration::from_millis(200));
 
         // Keyboard: F11 toggles fullscreen, Esc leaves it.
-        if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
-            self.toggle_fullscreen(ctx);
+        if ui.input(|i| i.key_pressed(egui::Key::F11)) {
+            self.toggle_fullscreen(ui);
         }
-        if self.fullscreen && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.toggle_fullscreen(ctx);
+        if self.fullscreen && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.toggle_fullscreen(ui);
         }
 
         // Hide all chrome when displaying full-screen; otherwise show the bar.
         let chromeless = self.fullscreen && self.view == View::Display;
         if !chromeless {
-            self.top_bar(ctx);
+            self.top_bar(ui);
         }
-        self.settings_window(ctx);
+        self.settings_window(ui.ctx());
 
         match self.view {
-            View::Display => self.show_display(ctx),
-            View::Admin => self.show_admin(ctx),
+            View::Display => self.show_display(ui),
+            View::Admin => self.show_admin(ui),
         }
     }
 }
 
 impl App {
-    fn top_bar(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::top("bar").show(ctx, |ui| {
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::top("bar").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
                 ui.selectable_value(&mut self.view, View::Display, "🖥 表示");
@@ -312,7 +312,7 @@ impl App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let fs = if self.fullscreen { "⤡ 全画面解除" } else { "⤢ 全画面" };
                     if ui.button(fs).clicked() {
-                        self.toggle_fullscreen(ctx);
+                        self.toggle_fullscreen(ui);
                     }
                     if ui.button("⚙ 設定").clicked() {
                         if !self.show_settings {
@@ -519,7 +519,7 @@ fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "jp".to_owned(),
-        egui::FontData::from_static(include_bytes!("../../assets/font/MPLUS1p-Regular.ttf")),
+        Arc::new(egui::FontData::from_static(include_bytes!("../../assets/font/MPLUS1p-Regular.ttf"))),
     );
     fonts
         .families
